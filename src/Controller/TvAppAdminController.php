@@ -2,10 +2,20 @@
 namespace App\Controller;
 
 use App\Controller\AppController;
+use Cake\Event\EventInterface;
+use Cake\Http\Exception\NotFoundException;
 use Cake\ORM\TableRegistry;
 
 class TvAppAdminController extends AppController
 {
+    /**
+     * The TV admin is disabled: it has no authentication, so anyone could add or toggle posts.
+     * Add a login before removing this.
+     */
+    public function beforeFilter(EventInterface $event): void
+    {
+        throw new NotFoundException();
+    }
 
     public function index()
     {
