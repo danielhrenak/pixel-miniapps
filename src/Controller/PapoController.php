@@ -35,6 +35,14 @@ class PapoController extends AppController
     private const SLIDES_CACHE_CONFIG = 'papotv_slides';
     private const SLIDES_CACHE_LAST_FORCE_REFRESH_KEY = 'papotv_slides_last_force_refresh_unix';
     private const SLIDES_CACHE_FORCE_REFRESH_INTERVAL = 3600;
+    private const ALLOWED_IMAGE_TYPES = [
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'image/avif',
+        'image/bmp',
+    ];
 
     public function papotv(): void
     {
@@ -159,8 +167,9 @@ class PapoController extends AppController
         ]);
 
         $body = @file_get_contents($remoteUrl, false, $context);
-        $headers = $http_response_header ?? [];
-        $contentType = $this->extractContentTypeFromHeaders($headers);
+        // Trust the actual bytes, not the remote header: any public Drive file can be requested
+        // here, and serving HTML or SVG from our domain would allow XSS.
+        $contentType = $body === false ? null : $this->detectImageType($body);
 
         if ($body === false || $contentType === null) {
             throw new NotFoundException();
@@ -169,6 +178,7 @@ class PapoController extends AppController
         $response = $this->response
             ->withType($contentType)
             ->withHeader('Cache-Control', 'public, max-age=900')
+            ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withStringBody($body);
 
         return $this->stripBodyForHeadRequest($response);
@@ -515,6 +525,18 @@ class PapoController extends AppController
         }
 
         return null;
+    }
+
+    /**
+     * Return the MIME type of a raster image based on its content, or null for anything else.
+     * SVG is deliberately not supported because it can contain scripts.
+     */
+    private function detectImageType(string $body): ?string
+    {
+        $info = @getimagesizefromstring($body);
+        $mimeType = $info === false ? null : $info['mime'];
+
+        return in_array($mimeType, self::ALLOWED_IMAGE_TYPES, true) ? $mimeType : null;
     }
 
     private function looksLikeMp4(string $body): bool

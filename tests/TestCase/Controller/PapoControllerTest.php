@@ -9,6 +9,7 @@ use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\TestSuite\TestCase;
 use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 
 class PapoControllerTest extends TestCase
@@ -45,6 +46,38 @@ class PapoControllerTest extends TestCase
         $actual = $parseRangeHeader($header, $totalSize);
 
         $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string|null}>
+     */
+    public static function detectImageTypeProvider(): array
+    {
+        $gif = (string)base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+        $png = (string)base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        );
+
+        return [
+            'gif' => [$gif, 'image/gif'],
+            'png' => [$png, 'image/png'],
+            'html' => ['<!DOCTYPE html><html><script>alert(1)</script></html>', null],
+            'svg' => ['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><script>alert(1)</script></svg>', null],
+            'pdf' => ['%PDF-1.7', null],
+            'empty' => ['', null],
+        ];
+    }
+
+    #[DataProvider('detectImageTypeProvider')]
+    public function testDetectImageType(string $body, ?string $expected): void
+    {
+        $detectImageType = Closure::bind(
+            fn (string $content): ?string => $this->detectImageType($content),
+            $this->makeController('GET'),
+            PapoController::class,
+        );
+
+        $this->assertSame($expected, $detectImageType($body));
     }
 
     public function testStripBodyForHeadRequestRemovesBodyButKeepsHeaders(): void
